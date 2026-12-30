@@ -1,0 +1,14 @@
+{
+  "name": "welltold-free",
+  "owner": {
+    "name": "welltold"
+  },
+  "description": "Remembers what you and Claude decided. Each decision is saved as a note on your computer and sorted by day, week and topic. This is the free edition.",
+  "plugins": [
+    {
+      "name": "welltold",
+      "description": "Remembers what you and Claude decided. Each decision is saved as a note on your computer and sorted by day, week and topic. This is the free edition.",
+      "source": "./plugins/welltold"
+    }
+  ]
+}

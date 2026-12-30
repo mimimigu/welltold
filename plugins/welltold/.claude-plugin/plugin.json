@@ -1,0 +1,54 @@
+{
+  "name": "welltold",
+  "version": "1.13.0",
+  "description": "Remembers what you and Claude decided. Each decision is saved as a note on your computer and sorted by day, week and topic. This is the free edition.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "library": {
+      "type": "string",
+      "title": "Where your notes are kept",
+      "description": "Notes, journal, index and topic list all go in this folder. Enter a full path; it can start with ~. You can also change it under Settings in the sidebar, which copies your existing notes over.",
+      "default": "~/welltold"
+    },
+    "model": {
+      "type": "string",
+      "title": "Model that writes your pages",
+      "description": "Used for the journal and weekly reviews. A change applies to pages written from then on. Each note is written by the conversation itself, so this doesn't affect it.",
+      "options": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable"
+      ],
+      "default": "opus"
+    },
+    "language": {
+      "type": "string",
+      "title": "Display language",
+      "description": "auto follows your system, zh is Chinese, en is English. This changes only what you see on screen, not what is saved. If you pick a language before your first note, a new notes folder is written in it too.",
+      "options": [
+        "auto",
+        "zh",
+        "en"
+      ],
+      "default": "auto"
+    },
+    "look": {
+      "type": "string",
+      "title": "Sidebar colors",
+      "description": "auto follows Claude, light and dark stay as they are. This changes only the sidebar, not the rest of the Claude window.",
+      "options": [
+        "auto",
+        "light",
+        "dark"
+      ],
+      "default": "auto"
+    },
+    "trace": {
+      "type": "boolean",
+      "title": "Log timing and usage",
+      "description": "Records how long each card took to write, how many tokens it used, when it appeared, and Claude's reason for saving or skipping a note, in .welltold/trace.jsonl inside your notes folder. It stays on this computer. Off by default.",
+      "default": false
+    }
+  }
+}
