@@ -2,7 +2,7 @@
 
 A Claude Code plugin that writes down what you and Claude decide, and why.
 
-Your agent gets through work faster than you can remember it. When something gets settled, welltold saves a short note. It then sums up your notes by day and by week in a sidebar, so you can still say what changed and why a week later.
+Your agent gets through work faster than you can remember it. When something gets settled, welltold saves a short note. It then sums up your notes by day and by week in a sidebar, so you can still say what changed and why a week later. Start a new session in the same folder, and Claude can look up what you decided too.
 
 ![Someone scrolls through a very long chat, gives up, opens the welltold sidebar, clicks Tuesday and finds the answer](docs/last-tuesday.gif)
 
@@ -25,9 +25,13 @@ The full edition also writes a page for each topic and finds patterns across you
 
 Once the full edition is installed, you can open and read every file in it. Only one of them, `hooks/full/shop.ts`, goes online, and it doesn't do that until you press Unlock or Sign in.
 
+## Which one to install
+
+To try everything, install the full edition from [welltold.mimimigu.com/install](https://welltold.mimimigu.com/install). You get the paid parts free for 10 days, no card. To read the code before you run it, install this one. Both take notes the same way.
+
 ## Install the free edition
 
-You need a Mac, Claude Code 2.1.299 or later, and a Claude subscription. Windows, Linux, SSH and cloud sessions aren't supported yet.
+You need a Mac, Claude Code 2.1.299 or later, and a Claude subscription. Windows, Linux, SSH and cloud sessions aren't supported yet. It runs in the terminal and in the Code tab of the Claude desktop app. I use the desktop app myself, so the terminal has had less testing. I haven't tried VS Code.
 
 Paste this into Terminal:
 
