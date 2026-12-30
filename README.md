@@ -39,7 +39,9 @@ Paste this into Terminal:
 claude plugin install welltold --marketplace mimimigu/welltold
 ```
 
-Start a new session and work as usual. A note appears the first time you settle something. To open the sidebar, press **More** above the message box, or type `/welltold-log`.
+Start a new session and work as usual. A note appears the first time you settle something. The sidebar opens by itself. If it didn't, which can happen in a narrow terminal window, press **More** above the message box, or type `/welltold-log`.
+
+Claude may ask before it saves the first note. The question shows a tool called Report, from welltold, and a long block of text. That tool is what saves your notes, so if you say no, there won't be any. Pick "Yes, and don't ask again" to be asked only once per project folder.
 
 Don't install both editions at once. To move to the full edition, remove this one first:
 
