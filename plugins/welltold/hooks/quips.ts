@@ -23,7 +23,7 @@ const about = (n: number, isFine: boolean): Say => {
   const two = Number(n.toPrecision(2))
   return [
     n >= 1e8 ? `${trim(n / 1e8, 1)} 亿` : n >= 1e4 ? `${two / 1e4} 万` : String(whole),
-    n >= 1e6 ? `${two / 1e6} million` : (n >= 1e4 ? two : whole).toLocaleString('en-US'),
+    two >= 1e9 ? `${two / 1e9} billion` : n >= 1e6 ? `${two / 1e6} million` : (n >= 1e4 ? two : whole).toLocaleString('en-US'),
   ]
 }
 /** 多久：小时、天、个月、年。 */

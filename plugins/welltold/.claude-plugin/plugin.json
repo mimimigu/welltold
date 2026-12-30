@@ -1,7 +1,12 @@
 {
   "name": "welltold",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "Remembers what you and Claude decided. Each decision is saved as a note on your computer and sorted by day, week and topic. This is the free edition.",
+  "author": {
+    "name": "mimimigu",
+    "url": "https://welltold.mimimigu.com"
+  },
+  "homepage": "https://welltold.mimimigu.com",
   "types": "./types/index.d.ts",
   "userConfig": {
     "library": {
@@ -44,11 +49,18 @@
       ],
       "default": "auto"
     },
+    "address": {
+      "type": "boolean",
+      "title": "Web address on saved images",
+      "description": "Shows welltold.mimimigu.com in the corner when you save a usage card as an image. Images are made on this computer and saved to your Downloads folder.",
+      "default": true
+    },
     "trace": {
       "type": "boolean",
       "title": "Log timing and usage",
       "description": "Records how long each card took to write, how many tokens it used, when it appeared, and Claude's reason for saving or skipping a note, in .welltold/trace.jsonl inside your notes folder. It stays on this computer. Off by default.",
       "default": false
     }
-  }
+  },
+  "repository": "https://github.com/mimimigu/welltold"
 }

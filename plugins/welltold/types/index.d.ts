@@ -58,6 +58,8 @@ export type Log = { today: string; session: string; base: string; isThere: boole
 export type Drafting = { busy: string[]; failed: { day: string; why: string }[] }
 /** 正在改记录放在哪：isOpen 是那一格展开着，isBusy 是正在搬，said 是没搬成的原因 */
 export type Moving = { isOpen: boolean; isBusy: boolean; said: string }
+/** 把用量卡片存成图片：name 是图片的名字，step 是正在存、存好了还是没存成，said 是没存成的原因 */
+export type Saving = { name: string; step: 'idle' | 'busy' | 'done' | 'failed'; said: string }
 /** 侧边栏翻到哪：tab 是哪个页签，settings 是从页头点进去的设置页，unlock 是开通和登录的那一页；week 是正在看的那一周里的任意一天（空着就是本周）；day 是选中的那天（空着就是这周最近有记录的一天）；open 是展开着的那一条或者那一组（空着就是还没点过，none 是都收起来了），是 sort 就是正在调整顺序；matter 是点开的那件事（空着就是事项列表）；item 是从别处点进来要看的那个子项（空着就是没指定），在“洞察”那一页是正翻到的那张偏好卡片；link 是“洞察”那一页正看着的那处看点 */
 export type Spot = { tab: 'day' | 'week' | 'matter' | 'insight' | 'settings' | 'unlock'; week: string; day: string; open: string; matter: string; item: string; link?: string }
 /** 侧边栏翻到哪，加上是怎么走到这儿的：trail 是一步步跳过来之前各停在哪，key 是当时点的那个按钮；按“回到……”就照着原路退 */
@@ -80,6 +82,7 @@ declare module 'claude-code' {
       drafting: Shaped<Drafting>
       view: Shaped<LogView>
       moving: Shaped<Moving>
+      saving: Shaped<Saving>
       /** 现在用的配置，变了就重画 */
       chosen: Shaped<string>
     }

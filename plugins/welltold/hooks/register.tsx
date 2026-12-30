@@ -11,8 +11,9 @@ import { drawAccount, drawMoreTab, drawTopic, haltNow, isPaging, loadMore, nowOf
 import { groundOf, paint } from './paint'
 import type { Look } from './paint'
 import { penBrief, penWeek } from './pen'
+import { savePicture } from './picture'
 import { REPORT_GUIDE, REPORT_REMINDER, RULES, indexGuide, matterList, nameList, parseVerdict } from './prompt'
-import { addToTemplate, belongsTo, briefCover, briefFile, cleanChanged, cleanNames, cleanTalk, costBrief, costLine, costOf, costsOf, costText, dayHead, dayLabel, daysApart, digestRows, dropTalks, fixedLabel, fixedNote, gather, HARNESS, hasTold, headOf, indexFile, isDue, isHigh, isListHere, isNear, isOffRecord, isSettledIn, isStale, isUnsorted, itemsOf, knownNames, leaks, leftOver, listFile, logHead, logLine, matchName, mattersHere, mattersOf, mergeDays, moneyText, moveTo, nameOf, namesFile, newestFirst, pageName, parseBrief, parseCosts, parseDay, parseOrder, parseTemplate, parseWeek, plain, proofOf, recentMatters, recordOf, replaceRecord, requestOf, sameName, settled, settledTitle, shiftDay, shortDay, spanOf, splitFiled, stepText, storyCover, strayNumbers, tag, tailOf, talkOf, talkTitle, weekCover, weekdayOf, weekFile, weekId, weekLabel, weekName, weekOf, weekRows, wholeText, withOption, withTalks } from './text'
+import { addToTemplate, belongsTo, briefCover, briefFile, cleanChanged, cleanNames, cleanTalk, costBrief, costLine, costOf, costsOf, costText, dayHead, dayLabel, daysApart, digestRows, dropTalks, fixedLabel, fixedNote, gather, HARNESS, hasTold, headOf, indexFile, isDue, isHigh, isListHere, isNear, isOffRecord, isSettledIn, isStale, isUnsorted, itemsOf, knownNames, leaks, leftOver, listFile, logHead, logLine, matchName, mattersHere, mattersOf, mergeDays, moneyText, moveTo, nameOf, namesFile, newestFirst, pageName, parseBrief, parseCosts, parseDay, parseOrder, parseTemplate, parseWeek, plain, proofOf, recentMatters, recordOf, replaceRecord, requestOf, sameName, settled, settledTitle, shiftDay, shortDay, spanWithYear, spanOf, splitFiled, stepText, storyCover, strayNumbers, tag, tailOf, talkOf, talkTitle, weekCover, weekdayOf, weekFile, weekId, weekLabel, weekName, weekOf, weekRows, wholeText, withOption, withTalks } from './text'
 import { REPORT_GUIDE_EN, REPORT_REMINDER_EN, RULES_EN } from './rules-en'
 import { fun, levelName, msByDay, parseUses, sumUse } from './usage'
 
@@ -72,6 +73,8 @@ export async function setDraft($: EngineInterface, change: (d: Drafting) => Draf
 /** 配置改过，画面要跟着重画：真正用的是上面的 prefs，这里只是让画面知道变了。 */
 const chosen = atom({ plugin: 'welltold', key: 'chosen' } as const, '', { shape: 'chosen-2' })
 const moving = atom({ plugin: 'welltold', key: 'moving' } as const, { isOpen: false, isBusy: false, said: '' }, { shape: 'moving-1' })
+/** 用量卡片存成图片存到哪了，只有正在存、刚存过的那一张。 */
+const saving = atom({ plugin: 'welltold', key: 'saving' } as const, { name: '', step: 'idle', said: '' }, { shape: 'saving-1' })
 /** 改记录放在哪时，框里正打着的字。 */
 let typed = ''
 let seq = 0
@@ -100,14 +103,14 @@ let noted = ''
 /** 上次记账是什么时刻：在它之前的时间已经算过。 */
 let clockedTo = 0
 
-/** 本人在配置页选的三样：写东西用哪个模型，界面用哪种语言（没选过是 auto，照系统语言），侧边栏亮还是暗。模型默认用写得最好的。 */
-type Prefs = { model: string; language: 'auto' | Lang; look: Look }
-const PREFS: { [K in keyof Prefs]: readonly Prefs[K][] } = { model: ['opus', 'sonnet', 'haiku', 'fable'], language: ['auto', 'zh', 'en'], look: ['auto', 'light', 'dark'] }
-export let prefs: Prefs = { model: 'opus', language: 'auto', look: 'auto' }
+/** 本人在配置页选的四样：写东西用哪个模型，界面用哪种语言（没选过是 auto，照系统语言），侧边栏亮还是暗，存成的图片上写不写网址。模型默认用写得最好的。 */
+type Prefs = { model: string; language: 'auto' | Lang; look: Look; address: boolean }
+const PREFS: { [K in keyof Prefs]: readonly Prefs[K][] } = { model: ['opus', 'sonnet', 'haiku', 'fable'], language: ['auto', 'zh', 'en'], look: ['auto', 'light', 'dark'], address: [true, false] }
+export let prefs: Prefs = { model: 'opus', language: 'auto', look: 'auto', address: true }
 /** 设置里写的不认识，就用默认的。 */
 const prefsOf = (options: Readonly<Record<string, unknown>>): Prefs => {
   const one = <K extends keyof Prefs>(key: K): Prefs[K] => PREFS[key].find(v => v === options[key]) ?? (PREFS[key][0] as Prefs[K])
-  return { model: one('model'), language: one('language'), look: one('look') }
+  return { model: one('model'), language: one('language'), look: one('look'), address: one('address') }
 }
 
 /** 配置项：本地记录的文件夹，和要不要记计时。 */
@@ -1077,6 +1080,24 @@ const choose = async ($: EngineInterface, change: Partial<Prefs>) => {
   }
 }
 
+/** 正在存图。连点两下时，第二下要在头一个 await 之前就挡住，读 saving 来不及。 */
+let isSaving = false
+
+/** 把一张用量卡片存成图片。存好了，按钮那儿换成一句话，过几秒再变回来；没存成的那句留久一点，好读完。 */
+const saveCard = async ($: EngineInterface, name: string, picture: Omit<Parameters<typeof savePicture>[2], 'hasAddress'>) => {
+  if (isSaving) return
+  isSaving = true
+  try {
+    await update($, saving, () => ({ name, step: 'busy' as const, said: '' }))
+    const said = await savePicture($, name, { ...picture, hasAddress: prefs.address }, prefs.look).catch((err: unknown) => tx(`没存成：${String(err).slice(0, 120)}`, `Not saved: ${String(err).slice(0, 120)}`))
+    const now = { name, step: said === '' ? 'done' as const : 'failed' as const, said }
+    await update($, saving, () => now)
+    $.clock.after(said === '' ? 4_000 : 12_000, () => update($, saving, s => (s.name === name && s.step === now.step ? { name: '', step: 'idle' as const, said: '' } : s)))
+  } finally {
+    isSaving = false
+  }
+}
+
 /** 把记录复制到另一个文件夹。那边已有的文件都不盖；同一天的进展两边都有，就合成一份。那边已经是另一种写作语言的库，就照那边的放法摆，文件里的链接跟着换。 */
 const copyAll = async ($: EngineInterface, from: string, to: string) => {
   const there = writingOf(await insideOf($, to), writingNow())
@@ -1452,6 +1473,7 @@ export const register: Register = (on, options) => {
     await startCharging($).catch(() => {})
     await seedTemplate($).catch(() => {})
     await update($, moving, () => ({ isOpen: false, isBusy: false, said: '' }))
+    await update($, saving, () => ({ name: '', step: 'idle' as const, said: '' }))
     await $.tool.register({
       name: 'correct',
       description:
@@ -1727,6 +1749,7 @@ export const register: Register = (on, options) => {
     // 指定了亮或者暗，自己铺一层底
     const ground = e.surface === 'terminal' || groundOf(prefs.look) === undefined ? {} : { backgroundColor: groundOf(prefs.look) as string, paddingY: 1 }
     const move = await read($, moving)
+    const save = await read($, saving)
     const draft = await read($, drafting)
     // 刚装上或刚重新加载，本地记录还没读完：先占个位，读完会自己重画
     if (shown.today === '') {
@@ -1815,15 +1838,35 @@ export const register: Register = (on, options) => {
       if (use === null || (span.at(-1) ?? '') >= shown.today) return null
       const card = fun(span[0] ?? '', use, span.length > 1, shown.uses)
       const size = isNarrow ? 64 : 104
+      const name = `welltold-${span.length > 1 ? weekId(span[0] ?? '') : span[0]}`
+      const step = save.name === name ? save.step : 'idle'
       const lines = (
         <Box flexDirection="column" gap={0.5}>
           <Text>{card.line}</Text>
           <Box flexDirection="column">
             <Text dimColor size="caption">{card.said}</Text>
-            <Text size="caption" dimColor>
-              <Text color={ACCENT}>{'●'.repeat(card.level + 1)}</Text>
-              {`${'○'.repeat(4 - card.level)} ${levelName(card.level)} · ${when}`}
-            </Text>
+            <Box flexDirection="row" alignItems="center" gap={1}>
+              <Text size="caption" dimColor>
+                <Text color={ACCENT}>{'●'.repeat(card.level + 1)}</Text>
+                {`${'○'.repeat(4 - card.level)} ${levelName(card.level)} · ${when}`}
+              </Text>
+              <Box flexGrow={1} />
+              {/* 手机上点了，图也是存在这台电脑里，所以手机上不给这个按钮 */}
+              {e.surface === 'mobile' ? null : step === 'busy' || step === 'done' ? (
+                <Box flexShrink={0}>
+                  <Text size="caption" dimColor>{step === 'busy' ? tx('正在存……', 'Saving…') : tx('已存到“下载”', 'Saved to Downloads')}</Text>
+                </Box>
+              ) : (
+                <Box flexShrink={0}>
+                  <Button key="save-image" plain label={tx('存成图片', 'Save image')} onPress={() => saveCard($, name, { isWeek: span.length > 1, level: card.level, title: card.title, line: card.line, said: card.said, name: levelName(card.level), when: spanWithYear(span) })}>
+                    <Box>
+                      <Text size="caption" dimColor>{tx('存成图片', 'Save image')}</Text>
+                    </Box>
+                  </Button>
+                </Box>
+              )}
+            </Box>
+            {step === 'failed' && <Text size="caption">{save.said}</Text>}
           </Box>
         </Box>
       )
@@ -2092,15 +2135,15 @@ export const register: Register = (on, options) => {
       )
     } else if (at.tab === 'settings') {
       /** 几个里选一个，选中的铺一块淡底，和页签一个样。 */
-      const drawChoice = <K extends keyof Prefs>(key: K, title: string, hint: string, names: Partial<Record<Prefs[K], string>>, now: Prefs[K] = prefs[key]) => (
+      const drawChoice = <K extends keyof Prefs>(key: K, title: string, hint: string, names: Partial<Record<`${Prefs[K]}`, string>>, now: Prefs[K] = prefs[key]) => (
         <Box flexDirection="column" gap={isCells ? 0 : 0.5}>
           <Text weight="semibold">{title}</Text>
           <Box flexDirection="row" alignItems="center" flexWrap="wrap" gap={isCells ? 1 : 0.4}>
-            {PREFS[key].filter(value => names[value] !== undefined).map(value => (
+            {PREFS[key].map(value => ({ value, name: names[`${value}`] })).filter(x => x.name !== undefined).map(({ value, name }) => (
               <Box flexShrink={0}>
-                <Button key={`set-${key}-${value}`} plain label={names[value] ?? ''} onPress={() => choose($, { [key]: value })}>
+                <Button key={`set-${key}-${value}`} plain label={name ?? ''} onPress={() => choose($, { [key]: value })}>
                   <Box paddingX={isCells ? 1 : 1.25} paddingY={isCells ? 0 : 0.3} {...soft(now === value ? SOFT.picked : SOFT.none)}>
-                    <Text weight={now === value ? 'bold' : 'regular'} dimColor={now !== value}>{names[value]}</Text>
+                    <Text weight={now === value ? 'bold' : 'regular'} dimColor={now !== value}>{name}</Text>
                   </Box>
                 </Button>
               </Box>
@@ -2117,6 +2160,7 @@ export const register: Register = (on, options) => {
             {drawChoice('model', tx('用哪个模型写', 'Writing model'), isFullEdition ? tx('日记、周记、事项页和洞察都用它写，换了以后新写的才用。每条速记由当前对话自己写，不受影响。', 'Writes the journal, weekly reviews, topic pages and insights. Applies to new writing only. Each note is written by the conversation itself.') : tx('日记和周记都用它写，换了以后新写的才用。每条速记由当前对话自己写，不受影响。', 'Writes the journal and weekly reviews. Applies to new writing only. Each note is written by the conversation itself.'), { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' })}
             {drawChoice('language', tx('界面语言', 'Language'), tx('只换界面上的字，记下的内容还是原来的语言。', 'Changes the interface only. Your notes stay in the language they were written in.'), { zh: '中文', en: 'English' }, langNow())}
             {!isCells && drawChoice('look', tx('侧边栏颜色', 'Sidebar colors'), tx('只换这个侧边栏，Claude 窗口别处不变。', 'Changes this sidebar only, not the rest of Claude.'), { auto: tx('跟随 Claude', 'Match Claude'), light: tx('亮', 'Light'), dark: tx('暗', 'Dark') })}
+            {drawChoice('address', tx('图片上带网址', 'Web address on saved images'), tx('用量卡片存成图片时，角上写不写 welltold.mimimigu.com。', 'Whether welltold.mimimigu.com appears in the corner when you save a usage card as an image.'), { true: tx('带', 'On'), false: tx('不带', 'Off') })}
             <Box flexDirection="column" gap={isCells ? 0 : 0.5}>
               <Text weight="semibold">{tx('保存位置', 'Where notes are saved')}</Text>
               <Box flexDirection="row" alignItems="center" gap={1}>

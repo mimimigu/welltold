@@ -5,7 +5,7 @@
  */
 export type Look = 'auto' | 'light' | 'dark'
 
-const INKS = {
+export const INKS = {
   light: { ground: '#ffffff', text: '#24221f', dim: '#726d65', edge: 'rgba(128,120,108,.4)', names: { text: '#24221f', claude: '#bd5a37', promptBorder: '#d8d4cb' } },
   dark: { ground: '#242422', text: '#eae7e0', dim: '#a6a198', edge: 'rgba(160,152,140,.45)', names: { text: '#eae7e0', claude: '#d97757', promptBorder: '#4b4944' } },
 } as const

@@ -4,6 +4,10 @@ A Claude Code plugin that writes down what you and Claude decide, and why.
 
 Your agent gets through work faster than you can remember it. When something gets settled, welltold saves a short note. It then sums up your notes by day and by week in a sidebar, so you can still say what changed and why a week later.
 
+![Someone scrolls through a very long chat, gives up, opens the welltold sidebar, clicks Tuesday and finds the answer](docs/last-tuesday.gif)
+
+This is what a finished day looks like:
+
 <img src="docs/day.png" width="440" alt="The welltold sidebar, showing one day: a usage card and a summary for each topic">
 
 *The email app and its notes are made up.*
@@ -14,7 +18,7 @@ This is the source of the free edition:
 
 - a note each time something gets settled
 - daily and weekly summaries
-- a card showing how hard your agent worked
+- a card showing how hard your agent worked, which you can save as an image
 - the topic list, with every note under its topic
 
 The full edition also writes a page for each topic and finds patterns across your work. It's a paid product with a free trial, and its source isn't here. You can get it at [welltold.mimimigu.com](https://welltold.mimimigu.com).
@@ -47,7 +51,9 @@ Notes are Markdown files in `~/welltold`, unless you pick another folder in Sett
 
 Claude writes the notes and summaries through your own subscription, so they count toward your usage limits. Your text goes to Anthropic for that, as it does in any session. This edition has no server and no account, and the code makes no network requests of its own.
 
-It runs a few small programs that come with your Mac: `date` for the time, `defaults` for the system language, and `open` when you click a link. The code also names a few Windows and Linux programs, which don't exist on a Mac.
+It runs a few small programs that come with your Mac: `date` for the time, `defaults` for the system language and appearance, and `open` when you click a link. When you press **Save image** on a usage card, `sips` turns the card into a PNG in your Downloads folder, and `open` shows it in Finder. The code also names a few Windows and Linux programs, which don't exist on a Mac.
+
+When you change something in the sidebar's Settings, welltold saves it to Claude Code's own `settings.json`.
 
 ## Reading the code
 
@@ -57,9 +63,18 @@ Everything is in `plugins/welltold/hooks`:
 - `rules-en.ts` holds the English instructions Claude gets: what counts as settled, how to write a note, and how to sum up a day or a week. The Chinese ones are in `prompt.ts`, `rules.ts` and `style.ts`.
 - `writer.ts` checks what comes back, for example for numbers that aren't in your notes.
 - `text.ts` reads and writes the Markdown files.
+- `picture.ts` draws the saved usage card. It gets the numbers, the joke and the date, never your notes.
 - `edition.ts` and `more.tsx` are where the full edition plugs in. In this one, all they add is a link to it in Settings.
 
 The comments are in Chinese. This repository is generated from the one I work in, so changes land here with each release, not commit by commit.
+
+## Guides
+
+These work with or without welltold:
+
+- [Claude Code deletes your sessions after 30 days. Here's what to keep.](https://welltold.mimimigu.com/claude-code-30-days)
+- [Where Claude Code keeps your conversations on a Mac, and how to read them](https://welltold.mimimigu.com/claude-code-session-files)
+- [How to pick a project back up in Claude Code after a week away](https://welltold.mimimigu.com/resume-after-a-week)
 
 ## Questions and bugs
 

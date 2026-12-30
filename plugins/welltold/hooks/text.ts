@@ -671,6 +671,14 @@ export const weekLabel = (days: readonly string[], today: string) => {
   return first === mine ? `${tx('本周', 'This week')} · ${range}` : first === shiftDay(mine, -7) ? `${tx('上周', 'Last week')} · ${range}` : range
 }
 
+/** 一天或者一周，都带年份：存成图片以后，过很久也看得出是哪天。 */
+export const spanWithYear = (days: readonly string[]) => {
+  const [first, last] = [days[0] ?? '', days.at(-1) ?? '']
+  if (first === last) return dayWithYear(first, '')
+  if (first.slice(0, 4) !== last.slice(0, 4)) return `${dayWithYear(first, '')}${tx(' 至 ', ' – ')}${dayWithYear(last, '')}`
+  return tx(`${first.slice(0, 4)}年${weekLabel(days, shiftDay(first, 70))}`, `${weekLabel(days, shiftDay(first, 70))}, ${first.slice(0, 4)}`)
+}
+
 /** 从 from 到 to 过了几天。 */
 export const daysApart = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 
@@ -1143,7 +1151,7 @@ export const mergeDays = (had: string, more: string) => {
 }
 
 /** 在 Claude 的设置文件里写上这个插件的一项配置，别的设置原样留着。从插件市场装的，设置里用的是带市场名的全名。 */
-export const withOption = (file: string, key: string, value: string) => {
+export const withOption = (file: string, key: string, value: string | boolean) => {
   let all: Record<string, any>
   try {
     all = file.trim() === '' ? {} : JSON.parse(file)
