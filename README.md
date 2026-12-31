@@ -1,10 +1,12 @@
 # welltold
 
-A Claude Code plugin that writes down what you and Claude decide, and why.
+**What did your AI do all day?**
 
-Your agent gets through work faster than you can remember it. When something gets settled, welltold saves a short note. It then sums up your notes by day and by week in a sidebar, so you can still say what changed and why a week later. Start a new session in the same folder, and Claude can look up what you decided too.
+welltold is a Claude Code plugin that quietly takes notes while Claude works, then sums them up by day and by week in a sidebar.
 
-![Someone scrolls through a very long chat, gives up, opens the welltold sidebar, clicks Tuesday and finds the answer](docs/last-tuesday.gif)
+Leave a few sessions running on Friday, and by Monday the answer is somewhere in thousands of words of chat. welltold saves a short note each time something gets settled, with the reason, so Friday is one page you can read. Start a new session in the same folder, and Claude can look up what you decided too.
+
+![Someone scrolls up through a very long chat, gives up, opens the welltold sidebar and finds all of Friday on one page](docs/all-day.gif)
 
 This is what a finished day looks like:
 
