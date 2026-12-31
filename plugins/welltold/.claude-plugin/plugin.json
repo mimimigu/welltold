@@ -1,6 +1,6 @@
 {
   "name": "welltold",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "Remembers what you and Claude decided. Each decision is saved as a note on your computer and sorted by day, week and topic. This is the free edition.",
   "author": {
     "name": "mimimigu",

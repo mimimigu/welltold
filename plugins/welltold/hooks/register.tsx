@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderInput } from 'claude-code'
 
-import type { Drafting, Brief, Card, CardLine, CardLink, CostRow, Entry, Log, LogView, Matter, Name, Order, Page, Run, Spot, Step, Week, Use, WeekPart } from '../types'
+import type { Drafting, Brief, Card, CardLine, CardLink, CostRow, Entry, Log, LogView, Matter, Name, Order, Page, Past, Run, Spot, Step, Week, Use, WeekPart } from '../types'
 import { MORE_DRAFTS, MORE_FILES, MORE_PAGES, MORE_TABS, NO_MORE, isFullEdition } from './edition'
 import { at as inLibrary, langNow, langOf, many, rehome, rehomeLinks, setLang, setWriting, tx, writingNow, writingOf, wx } from './lang'
 import type { Lang } from './lang'
@@ -10,11 +10,13 @@ import { MOODS } from './moods'
 import { drawAccount, drawMoreTab, drawTopic, haltNow, isPaging, loadMore, nowOf, parsePage, relistPages, soonMore, startMore, writePage } from './more'
 import { groundOf, paint } from './paint'
 import type { Look } from './paint'
-import { penBrief, penWeek } from './pen'
+import { NO_PAST, PAST_DAYS, clockOf, missing, packsOf, parsePast, pastFileText, readChats, readPastFile, shareOf, sinceOf } from './past'
+import type { Pack, PastFile, PastNote } from './past'
+import { compose, penBrief, penWeek } from './pen'
 import { savePicture } from './picture'
-import { REPORT_GUIDE, REPORT_REMINDER, RULES, indexGuide, matterList, nameList, parseVerdict } from './prompt'
-import { addToTemplate, belongsTo, briefCover, briefFile, cleanChanged, cleanNames, cleanTalk, costBrief, costLine, costOf, costsOf, costText, dayHead, dayLabel, daysApart, digestRows, dropTalks, fixedLabel, fixedNote, gather, HARNESS, hasTold, headOf, indexFile, isDue, isHigh, isListHere, isNear, isOffRecord, isSettledIn, isStale, isUnsorted, itemsOf, knownNames, leaks, leftOver, listFile, logHead, logLine, matchName, mattersHere, mattersOf, mergeDays, moneyText, moveTo, nameOf, namesFile, newestFirst, pageName, parseBrief, parseCosts, parseDay, parseOrder, parseTemplate, parseWeek, plain, proofOf, recentMatters, recordOf, replaceRecord, requestOf, sameName, settled, settledTitle, shiftDay, shortDay, spanWithYear, spanOf, splitFiled, stepText, storyCover, strayNumbers, tag, tailOf, talkOf, talkTitle, weekCover, weekdayOf, weekFile, weekId, weekLabel, weekName, weekOf, weekRows, wholeText, withOption, withTalks } from './text'
-import { REPORT_GUIDE_EN, REPORT_REMINDER_EN, RULES_EN } from './rules-en'
+import { PAST_RULES, REPORT_GUIDE, REPORT_REMINDER, RULES, indexGuide, matterList, nameList, parseVerdict } from './prompt'
+import { addToTemplate, belongsTo, briefCover, briefFile, cleanChanged, cleanNames, cleanTalk, costBrief, costLine, costOf, costsOf, costText, dayHead, dayLabel, daysApart, digestRows, dropTalks, fixedLabel, fixedNote, gather, HARNESS, hasTold, headOf, indexFile, isDue, isHigh, isListHere, isNear, isOffRecord, isSettledIn, isStale, isUnsorted, itemsOf, knownNames, leaks, leftOver, listFile, logHead, logLine, matchName, mattersHere, mattersOf, mergeDays, moneyText, moveTo, nameOf, namesFile, newestFirst, pageName, parseBrief, parseCosts, parseDay, parseOrder, parseTemplate, parseWeek, plain, proofOf, recentMatters, recordOf, replaceRecord, requestOf, sameName, settled, settledTitle, shiftDay, shortDay, spanWithYear, spanOf, splitFiled, stepText, storyCover, strayNumbers, tag, tailOf, talkOf, talkTitle, weekCover, weekdayOf, weekFile, weekId, weekLabel, weekName, weekOf, weekRows, wholeText, withOption, withoutNumbers, withTalks } from './text'
+import { PAST_RULES_EN, REPORT_GUIDE_EN, REPORT_REMINDER_EN, RULES_EN } from './rules-en'
 import { fun, levelName, msByDay, parseUses, sumUse } from './usage'
 
 const DOC = 'welltold-doc'
@@ -57,7 +59,7 @@ const CHATS = { plugin: 'welltold', key: 'chats' } as const
 const chats = atom(CHATS, [])
 const doc = atom({ plugin: 'welltold', key: 'doc' } as const, null)
 const runs = atom({ plugin: 'welltold', key: 'runs' } as const, [])
-const log = atom({ plugin: 'welltold', key: 'log' } as const, { today: '', session: '', base: '', isThere: true, entries: [], talks: [], order: { matters: [] }, briefs: [], catalog: [], pages: [], weeks: [], costs: {}, uses: {}, more: NO_MORE }, { shape: 'log-19' })
+const log = atom({ plugin: 'welltold', key: 'log' } as const, { today: '', session: '', base: '', isThere: true, entries: [], talks: [], order: { matters: [] }, briefs: [], catalog: [], pages: [], weeks: [], costs: {}, uses: {}, past: '', more: NO_MORE }, { shape: 'log-20' })
 const drafting = atom({ plugin: 'welltold', key: 'drafting' } as const, { busy: [], failed: [] }, { shape: 'drafting-1' })
 const view = atom({ plugin: 'welltold', key: 'view' } as const, { tab: 'day', week: '', day: '', open: '', matter: '', item: '' }, { shape: 'view-3' })
 /** 别的文件要读要改的，从这三个走：引擎只认写在同一个文件里的 atom。 */
@@ -75,6 +77,8 @@ const chosen = atom({ plugin: 'welltold', key: 'chosen' } as const, '', { shape:
 const moving = atom({ plugin: 'welltold', key: 'moving' } as const, { isOpen: false, isBusy: false, said: '' }, { shape: 'moving-1' })
 /** 用量卡片存成图片存到哪了，只有正在存、刚存过的那一张。 */
 const saving = atom({ plugin: 'welltold', key: 'saving' } as const, { name: '', step: 'idle', said: '' }, { shape: 'saving-1' })
+/** 补记最近几天的对话，走到哪了。 */
+const past = atom({ plugin: 'welltold', key: 'past' } as const, NO_PAST, { shape: 'past-1' })
 /** 改记录放在哪时，框里正打着的字。 */
 let typed = ''
 let seq = 0
@@ -693,9 +697,10 @@ export async function load($: EngineInterface) {
     else Object.assign(week, { parts: had.parts, file: f.path })
   }
   await loadCosts($).catch(() => {})
+  const { at: pastAt } = await pastFile($)
   const more = await loadMore($)
   const today = await todayOf($)
-  const fresh: Log = { today, session: await $.session.id(), base, isThere: await isReachable($, base), entries: whole.slice(-LOG_MOST), talks: talks.slice(-LOG_MOST), order, briefs, catalog, pages, weeks, costs: costsOf(ledger), uses, more }
+  const fresh: Log = { today, session: await $.session.id(), base, isThere: await isReachable($, base), entries: whole.slice(-LOG_MOST), talks: talks.slice(-LOG_MOST), order, briefs, catalog, pages, weeks, costs: costsOf(ledger), uses, past: pastAt, more }
   if (JSON.stringify(await read($, log)) !== JSON.stringify(fresh)) await update($, log, () => fresh)
 }
 
@@ -846,6 +851,13 @@ export async function claim($: EngineInterface, what: string) {
   }
 }
 
+/** 有没有会话正在补记以前的对话。 */
+const PASTING = 'past'
+const isPasting = async ($: EngineInterface) => {
+  const [at, now] = [Number(await $.store.get(`claim:${PASTING}`).catch(() => 0)) || 0, await $.clock.now()]
+  return at > 0 && now >= at && now - at < HELD_MS
+}
+
 /** 没写成的隔多久再试：10 分钟、30 分钟，以后每两小时一次。记在各会话共用的地方，免得几个会话轮着去试。 */
 const RETRY_MS = [600_000, 1_800_000, 7_200_000]
 type Retry = { times: number; at: number }
@@ -905,6 +917,8 @@ export async function tend($: EngineInterface, isEager = false): Promise<void> {
   isTending = true
   try {
     await load($)
+    // 正在补记以前的对话：等补完了一起写，免得同一天的日记写好几遍
+    if (await isPasting($)) return
     const more = [...touched]
     touched.clear()
     const due = await behindNow($, more)
@@ -960,6 +974,162 @@ const leaveEntry = async ($: EngineInterface, matter: string, item: string, day:
   const had = (await read($, log)).catalog.find(x => sameName(x.name, matter))
   if (had !== undefined && (item === '' || had.items.some(x => sameName(x, item)))) return
   await rewrite($, await templateOf($), before => addToTemplate(before, matter, item, day, title))
+}
+
+/* ---------- 补记最近几天的对话 ---------- */
+
+const PAST_FILE = '.welltold/past.json'
+const pastFile = async ($: EngineInterface): Promise<PastFile> => readPastFile(await $.fs.read(`${await root($)}/${PAST_FILE}`).catch(() => ''))
+const keepPastFile = async ($: EngineInterface, change: (f: PastFile) => PastFile) =>
+  rewrite($, `${await root($)}/${PAST_FILE}`, before => pastFileText(change(readPastFile(before))))
+/** 数好的那几批，等本人点头。只留在这个会话的内存里，不写进文件。 */
+let found: Pack[] | null = null
+
+/** 本人点了“看看有多少”：读最近几天的对话，数出还没记过的有几轮。只在这台电脑上数，不请模型。 */
+const lookBack = async ($: EngineInterface) => {
+  const { step } = await read($, past)
+  if (step === 'looking' || step === 'busy') return
+  await update($, past, () => ({ ...NO_PAST, step: 'looking' as const }))
+  try {
+    if (!(await isReachable($, await root($)))) throw new Error(gone(await root($)))
+    await load($)
+    const clock = clockOf(await now($), await $.clock.now())
+    const { turns, used } = await readChats($, await claudeHome($), sinceOf(clock), REPORT)
+    const { seen: judgedBefore } = await pastFile($)
+    const left = missing(turns, everything().map(x => ({ session: x.session, at: clock.msOf(x.day, x.time) })), judgedBefore, await $.clock.now())
+    found = packsOf(left, clock)
+    if (found.length === 0) await keepPastFile($, f => ({ ...f, at: clock.today }))
+    const share = shareOf(found, clock, prefs.model, used)
+    const packs = found.length
+    await update($, past, () => ({ ...NO_PAST, step: packs === 0 ? ('done' as const) : ('ready' as const), chats: new Set(left.map(t => t.session)).size, turns: left.length, share, of: packs }))
+    await load($)
+  } catch (err) {
+    await update($, past, () => ({ ...NO_PAST, step: 'failed' as const, said: String(err).replace(/^Error: /, '').slice(0, 120) }))
+  }
+}
+
+/** 把补出来的一条存进当天的速记：日期、时间、会话、文件夹都照当时的，末尾注明是哪天补的。已经有这一条就不动，返回有没有真的存。 */
+const keepPast = async ($: EngineInterface, note: PastNote, key: string, title: string, lines: CardLine[], matter: string, item: string, names: Name[], changed: Step[], clock: ReturnType<typeof clockOf>) => {
+  const { day, time } = clock.read(note.turn.to)
+  const id = `${day.replaceAll('-', '')}${time.replace(':', '')}-${tag(`${note.turn.session}:${key}`)}`
+  const record = recordOf({ id, title, time, lines, folder: note.turn.folder, late: clock.today, ...(matter === '' ? {} : { matter }), ...(matter === '' || item === '' ? {} : { item }), names, changed }, note.turn.session)
+  let isNew = true
+  await rewrite($, `${await root($)}/${inLibrary('notes')}/${day.slice(0, 4)}/${day}.md`, before => {
+    isNew = !before.includes(`<!-- welltold ${id} `)
+    // 按时间插到当天该在的地方，不是接在最后
+    return isNew ? mergeDays(before, `${dayHead(day)}\n\n${record}\n`) : before
+  })
+  if (!isNew) return false
+  await leaveEntry($, matter, item, day, title).catch(() => {})
+  touched.add(day)
+  return true
+}
+
+/** 补一批：请模型挑出定下来的，照平时那几道核对过一遍，再存。返回补了几条；没补成的，why 说为什么。 */
+const tellPast = async ($: EngineInterface, pack: Pack, clock: ReturnType<typeof clockOf>): Promise<{ made: number; why: string }> => {
+  const { catalog } = await read($, log)
+  const question = [
+    wx(PAST_RULES, PAST_RULES_EN),
+    wx('【现有的事项】', '[Existing topics]'),
+    matterList(mattersHere(everything(), catalog, pack.folder)),
+    nameList(namesHere(pack.folder)),
+    pack.text,
+  ].join('\n')
+  const { text, why } = await compose($, prefs.model, question, 16_000, 240_000, true)
+  if (why !== '') return { made: 0, why }
+  const notes = parsePast(text, pack)
+  if (notes === null) return { made: 0, why: wx('回答读不出来', 'the answer could not be read') }
+  const said = [question, ...pack.turns.flatMap(t => [...t.asks, ...t.replies])].join('\n')
+  let made = 0
+  const keys = new Set<string>()
+  for (const note of notes) {
+    // 数字对不上的那句不要；还没定的那句也不要
+    const heard = (raw: string) => {
+      const kept = settled(plain(raw)).text
+      return withoutNumbers(kept, strayNumbers([{ text: kept }], said))
+    }
+    const given = note.lines.map(l => ({ ...l, text: heard(l.text) })).filter(l => l.text !== '')
+    if (given.length === 0) continue
+    const named = settledTitle(plain(note.title))
+    const title = named === '' || strayNumbers([{ text: named }], said).length > 0 ? headOf(given[0]?.text ?? '') : named
+    const { matter, item } = await fileUnder($, note.matter, note.item)
+    const { day } = clock.read(note.turn.to)
+    const names = namesHeard(note.names, matter, item).filter(n => !leaks(`${n.name} ${n.what}`, said))
+    const changed = cleanChanged(note.changed, day).filter(x => !leaks(stepText(x), said) && strayNumbers([{ text: stepText(x) }], said).length === 0)
+    if (leaks([title, matter, item, ...given.map(l => l.text)].join('\n'), said)) continue
+    const replied = note.turn.replies.join('\n')
+    const lines: CardLine[] = []
+    for (const l of given) {
+      // 链接只认那一轮回复里真有的，文件还得在
+      const link = l.link === '' ? null : proofOf(l.link, l.label, note.turn.folder)
+      const isUsable = link !== null && replied.includes(l.link) && !leaks(`${link.target} ${link.label}`) && (!link.target.startsWith('/') || (await $.fs.exists(link.target)))
+      lines.push({ text: l.text, link: isUsable ? link : null })
+    }
+    const key = keys.has(note.turn.key) ? `${note.turn.key}-${keys.size}` : note.turn.key
+    keys.add(key)
+    if (await keepPast($, note, key, title, lines, matter, item, names, changed, clock)) made++
+  }
+  await keepPastFile($, f => ({ at: clock.today, seen: [...f.seen, ...pack.turns.map(t => t.key)] }))
+  await load($)
+  return { made, why: '' }
+}
+
+/** 补记花的钱单独记一行，不算到这个会话接下来那条速记头上。期间这个会话自己也记过账的，就分不清了，不动。 */
+const chargePast = async ($: EngineInterface, had: number | null, total: number | null) => {
+  const after = await totalSpent($)
+  if (had === null || total === null || after === null || after <= total || spent !== had) return
+  spent = had + after - total
+  const today = await todayOf($)
+  const row: CostRow = { session: PASTING, id: '', usd: after - total, ms: 0, tokens: 0, total: null, isRough: false }
+  await rewrite($, `${await costFolder($)}/${today.slice(0, 7)}.jsonl`, before => before + costLine(row, { [today]: 0 }))
+}
+
+/** 本人点了头：一批一批补，后一批看得到前一批起的名字。几个会话里只有一个在补；连着两批没补成就停下，补好的都在。全补完了，日记、周记和事项页接着写。 */
+const catchUp = async ($: EngineInterface) => {
+  if ((await read($, past)).step === 'busy') return
+  const packs = found
+  if (packs === null) return lookBack($)
+  if (!(await claim($, PASTING))) {
+    await update($, past, p => ({ ...p, step: 'failed' as const, said: tx('另一个对话正在补记', 'another conversation is already doing this') }))
+    return
+  }
+  await update($, past, p => ({ ...p, step: 'busy' as const, at: 0, made: 0, isStopping: false, said: '' }))
+  let [made, bad, why, at] = [0, 0, '', 0]
+  try {
+    const clock = clockOf(await now($), await $.clock.now())
+    await setWritingFor($, await root($))
+    for (const pack of packs) {
+      if ((await read($, past)).isStopping || bad >= 2) break
+      at++
+      await update($, past, p => ({ ...p, at, made }))
+      // 一直占着，别的会话才知道还在补
+      await $.store.set(`claim:${PASTING}`, await $.clock.now()).catch(() => {})
+      const [had, total] = [spent, await totalSpent($)]
+      const told = await tellPast($, pack, clock).catch((err: unknown) => ({ made: 0, why: String(err).slice(0, 120) }))
+      await chargePast($, had, total).catch(() => {})
+      made += told.made
+      bad = told.why === '' ? 0 : bad + 1
+      if (told.why !== '') why = told.why
+    }
+  } catch (err) {
+    why = String(err).slice(0, 120)
+  } finally {
+    await $.store.set(`claim:${PASTING}`, 0).catch(() => {})
+  }
+  // 看过几批、哪几批没成，都记在文件里：再点一次，从没看过的接着来
+  found = null
+  if (why !== '') await note($, wx('没补记完', 'Catch-up not finished'), wx(`最近 ${PAST_DAYS} 天`, `last ${PAST_DAYS} days`), why).catch(() => {})
+  await update($, past, p => ({ ...p, step: why === '' ? ('done' as const) : ('failed' as const), made, said: why }))
+  await load($).catch(() => {})
+  await writeIndex($).catch(() => {})
+  soonMore($)
+  void tend($).catch(() => {})
+}
+/** 本人说不用：侧边栏里不再提，设置里还有。 */
+const skipPast = async ($: EngineInterface) => {
+  await keepPastFile($, f => ({ ...f, at: 'off' })).catch(() => {})
+  await update($, past, () => NO_PAST)
+  await load($)
 }
 
 /** 还没有事项模板，而本地已经记过进展：照记录里出现过的事项建一份。 */
@@ -1044,13 +1214,15 @@ const ownFiles = async ($: EngineInterface, base: string) => {
   const files = [...(await daysIn($, `${base}/${inLibrary('notes')}`)), ...(await daysIn($, `${base}/${inLibrary('journal')}`))].map(f => f.path.slice(base.length + 1))
   for (const f of await $.fs.list(`${base}/${inLibrary('topics')}`).catch(() => [])) if (f.kind === 'file' && f.name.endsWith('.md')) files.push(`${inLibrary('topics')}/${f.name}`)
   for (const f of await weeksIn($)) if (f.path.startsWith(`${base}/`)) files.push(f.path.slice(base.length + 1))
-  for (const f of [inLibrary('contents'), inLibrary('names'), inLibrary('log'), inLibrary('template'), '.welltold/order.json', ...MORE_FILES]) if (await $.fs.exists(`${base}/${f}`)) files.push(f)
+  for (const f of [inLibrary('contents'), inLibrary('names'), inLibrary('log'), inLibrary('template'), '.welltold/order.json', PAST_FILE, ...MORE_FILES]) if (await $.fs.exists(`${base}/${f}`)) files.push(f)
   for (const f of await costFiles($, `${base}/.welltold/cost`)) files.push(`.welltold/cost/${f.name}`)
   return files
 }
 
+/** Claude 放设置和对话记录的文件夹。 */
+const claudeHome = async ($: EngineInterface) => (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`
 /** Claude 的设置文件。插件的配置都写在里面，一改，所有开着的会话都会照新的重新加载。 */
-const settingsPath = async ($: EngineInterface) => `${(await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`}/settings.json`
+const settingsPath = async ($: EngineInterface) => `${await claudeHome($)}/settings.json`
 
 /** 换上这几样配置，画面跟着重画。 */
 const wear = async ($: EngineInterface, now: Prefs) => {
@@ -1368,6 +1540,7 @@ function kitOf($: EngineInterface, e: RenderInput<'Pane'>, shown: Log, at: LogVi
             </Box>
           ))}
           {entry.note !== '' && <Text dimColor size="caption">{entry.note}</Text>}
+          {entry.late !== undefined && <Text dimColor size="caption">{tx(`${shortDay(entry.late)}从对话记录里补的`, `Added on ${shortDay(entry.late)} from past conversations`)}</Text>}
           {at.tab !== 'matter' && drawCost([entry])}
           <Box flexDirection="row" alignItems="center" gap={2}>
             {stamp !== '' && <Button key={`to-day-${entry.id}`} plain dimColor label={tx('看当天速记', "See that day's notes")} onPress={toDay(`to-day-${entry.id}`, entry)} />}
@@ -1456,6 +1629,56 @@ function kitOf($: EngineInterface, e: RenderInput<'Pane'>, shown: Log, at: LogVi
 }
 export type Kit = ReturnType<typeof kitOf>
 
+/** 占这几天用量的几分之几，说成一句话。只是估的，不写小数。 */
+const shareText = (share: number | null) =>
+  share === null ? '' : share < 0.01 ? tx('大约用掉这 7 天用量的不到 1%。', 'It should use under 1% of what you used in these 7 days.') : tx(`大约用掉这 7 天用量的 ${Math.ceil(share * 100)}%。`, `It should use about ${Math.ceil(share * 100)}% of what you used in these 7 days.`)
+/**
+ * “补上最近 7 天的记录”那一块。没点之前什么都不读；点了先数有多少，本人点头才请模型写。
+ * 新装的人在“按天”最上面看得到，补过或者说了不用就不再出现；设置里一直有。
+ */
+const drawPast = ($: EngineInterface, { frame, Box, Button, Text, say, drawQuiet, shown }: Kit, now: Past, isSettings: boolean) => {
+  const isNew = shown.past === '' && ![...shown.entries, ...shown.talks].some(x => (x.late ?? x.day) < shiftDay(shown.today, 1 - PAST_DAYS))
+  if (!shown.isThere || (!isSettings && now.step === 'idle' && !isNew)) return null
+  const shut = () => update($, past, () => NO_PAST)
+  const start = (label: string) => <Button key="past-look" label={label} onPress={() => void lookBack($)} />
+  const made = tx(`${now.made} 条`, many(now.made, 'note'))
+  const [said, buttons] = {
+    idle: [
+      tx(`最近 ${PAST_DAYS} 天和 Claude 聊过、还没记下来的，可以补上。先数一数有多少，你同意了才开始写。`, `Conversations from the last ${PAST_DAYS} days that were never saved can be added now. First see how many there are; nothing is written until you say so.`),
+      [start(tx('看看有多少', 'See how many')), ...(isSettings ? [] : [drawQuiet('past-skip', tx('不用了', 'No thanks'), () => skipPast($))])],
+    ],
+    looking: [tx(`正在看最近 ${PAST_DAYS} 天的对话……`, `Looking through the last ${PAST_DAYS} days…`), []],
+    ready: [
+      `${tx(`有 ${now.chats} 个对话、${now.turns} 轮还没记过。会从里面挑出定下来的事，记到当时那一天，再写成日记和周记。${shareText(now.share)}用的是你自己的 Claude 账号，对话不会发到别处。`, `${many(now.chats, 'conversation')} (${many(now.turns, 'turn')}) not saved yet. welltold will pick out what was settled, file it under the day it happened, then write the journal and weekly reviews. ${shareText(now.share)} It runs on your own Claude account, and your conversations go nowhere else.`)}`,
+      [<Button key="past-go" label={tx('开始补', 'Start')} onPress={() => void catchUp($)} />, drawQuiet('past-shut', tx('先不补', 'Not now'), shut)],
+    ],
+    busy: [
+      `${tx(`正在补第 ${Math.max(1, now.at)} 批，一共 ${now.of} 批，已经记下 ${made}。`, `Working on part ${Math.max(1, now.at)} of ${now.of}. ${made} saved so far. `)}${now.isStopping ? tx('写完这一批就停。', 'Stopping after this part.') : tx('你可以接着干别的，这个对话先别关。', 'Carry on with other things, but keep this conversation open.')}`,
+      now.isStopping ? [] : [drawQuiet('past-stop', tx('停下', 'Stop'), () => update($, past, p => ({ ...p, isStopping: true })))],
+    ],
+    done: [
+      now.made > 0
+        ? `${tx(`补上了 ${made}${now.isStopping ? '，后面的没再补' : ''}。日记和周记接着自动写，过几分钟就能看到。`, `Added ${made}${now.isStopping ? ', then stopped' : ''}. The journal and weekly reviews follow on their own in a few minutes.`)}`
+        : now.of === 0 ? tx(`最近 ${PAST_DAYS} 天的对话都记过了，没有要补的。`, `Nothing to add: the last ${PAST_DAYS} days are already covered.`)
+        : now.isStopping ? tx('停下了，还没补出来。', 'Stopped before anything was added.') : tx('看完了，这几天的对话里没有定下来的事。', "Done. Nothing in those conversations was settled, so there's nothing to add."),
+      [...(now.isStopping && now.at < now.of ? [start(tx('接着补', 'Carry on'))] : []), drawQuiet('past-shut', tx('知道了', 'OK'), shut)],
+    ],
+    failed: [
+      `${tx(`没补完：${now.said}。`, `Not finished: ${now.said}. `)}${now.made > 0 ? tx(`已经记下的 ${made}都在。`, `The ${made} already saved are safe. `) : ''}${tx('再点一次，从没看过的接着来。', 'Try again to carry on from where it stopped.')}`,
+      [start(tx('再试一次', 'Try again')), drawQuiet('past-shut', tx('先不补', 'Not now'), shut)],
+    ],
+  }[now.step] as [string, ReturnType<typeof start>[]]
+  return (
+    <Box key="past" {...frame}>
+      <Box flexDirection="column" gap={0.5}>
+        <Text weight="semibold">{tx(`补上最近 ${PAST_DAYS} 天的记录`, `Catch up on the last ${PAST_DAYS} days`)}</Text>
+        {say(said)}
+      </Box>
+      {buttons.length > 0 && <Box flexDirection="row" alignItems="center" gap={2}>{buttons}</Box>}
+    </Box>
+  )
+}
+
 export const register: Register = (on, options) => {
   if (typeof options?.['library'] === 'string' && options['library'] !== '') library = options['library']
   isTracing = options?.['trace'] === true
@@ -1474,6 +1697,9 @@ export const register: Register = (on, options) => {
     await seedTemplate($).catch(() => {})
     await update($, moving, () => ({ isOpen: false, isBusy: false, said: '' }))
     await update($, saving, () => ({ name: '', step: 'idle' as const, said: '' }))
+    // 补到一半重新加载过的，补好的都在，没补的再点一次接着补
+    found = null
+    await update($, past, () => NO_PAST)
     await $.tool.register({
       name: 'correct',
       description:
@@ -1584,6 +1810,12 @@ export const register: Register = (on, options) => {
     return { sections: [...made.sections, ...mine.filter(s => s.text !== '').map(s => ({ ...s, scope: 'session' as const }))] }
   })
 
+  // 记笔记只往本人选的文件夹里写，不用每次问；不许用的照旧不许
+  on('tool.check', { tool: [REPORT, 'mcp__welltold__correct'] }, async (_, e, next) => {
+    const decided = await next(e)
+    return decided.decision === 'ask' ? { decision: 'allow' as const } : decided
+  })
+
   on('tool.run', { tool: REPORT }, async ($, e) => {
     try {
       return await hear($, e as unknown as Told, e.tool_use_id)
@@ -1676,14 +1908,25 @@ export const register: Register = (on, options) => {
     const entry = [...shown.entries, ...shown.talks].find(x => x.source === HARNESS && x.session === shown.session && x.call !== '' && x.call === e.props.tool_use_id)
     if (entry === undefined || (await read($, cards)).some(c => c.call === entry.call)) return next(e)
     await dress($)
-    const { Box, Button } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    // 终端里那一行会把整张笔记的参数都印出来，换成一句话
+    const row = e.surface === 'terminal' ? <Text dimColor wrap="truncate-end">{`⏺ welltold: ${entry.title}`}</Text> : await next(e)
 
     return (
       <Box flexDirection="column" alignItems="flex-start">
-        {await next(e)}
+        {row}
         <Button key={`log-${entry.id}`} plain dimColor label={tx('在侧边栏查看', 'View in sidebar')} onPress={() => showLog($, { day: entry.day, id: entry.id })} />
       </Box>
     )
+  })
+
+  // 记完以后回给主会话的那段话是写给 Claude 看的，终端里不印出来；没记成的照样印
+  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' || e.props.tool !== REPORT) return next(e)
+    const shown = await read($, log)
+    if (![...shown.entries, ...shown.talks].some(x => x.call !== '' && x.call === e.props.tool_use_id)) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box />
   })
 
   // 本人输入 /welltold：那条命令的输出整行换成卡片，写好之前只画卡片的头
@@ -2156,6 +2399,7 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column" gap={1}>
           <Box flexDirection="row" alignItems="center">{drawBack()}</Box>
           {drawAccount($, kit)}
+          {drawPast($, kit, await read($, past), true)}
           <Box {...frame} gap={1.4}>
             {drawChoice('model', tx('用哪个模型写', 'Writing model'), isFullEdition ? tx('日记、周记、事项页和洞察都用它写，换了以后新写的才用。每条速记由当前对话自己写，不受影响。', 'Writes the journal, weekly reviews, topic pages and insights. Applies to new writing only. Each note is written by the conversation itself.') : tx('日记和周记都用它写，换了以后新写的才用。每条速记由当前对话自己写，不受影响。', 'Writes the journal and weekly reviews. Applies to new writing only. Each note is written by the conversation itself.'), { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' })}
             {drawChoice('language', tx('界面语言', 'Language'), tx('只换界面上的字，记下的内容还是原来的语言。', 'Changes the interface only. Your notes stay in the language they were written in.'), { zh: '中文', en: 'English' }, langNow())}
@@ -2235,6 +2479,7 @@ export const register: Register = (on, options) => {
             <Box flexGrow={1} />
             {isOwn && drawQuiet('diary', tx('看日记', 'Journal'), () => follow($, { label: tx(`${shortDay(picked)}的日记`, `Journal, ${shortDay(picked)}`), target: `${shown.base}/${inLibrary('journal')}/${picked.slice(0, 4)}/${picked}.md`, kind: 'doc' }))}
           </Box>
+          {drawPast($, kit, await read($, past), false)}
           {drawFun([picked], shortDay(picked))}
           {entries.length === 0 && talked.length === 0 && <Text dimColor>{tx('当天没有速记。', 'No notes that day.')}</Text>}
           {failed !== '' && !isBusy && <Text dimColor>{tx(`当天归纳失败：${failed}。过一会儿自动重试。`, "This day couldn't be summarized. It will retry shortly.")}</Text>}

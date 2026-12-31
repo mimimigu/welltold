@@ -53,9 +53,9 @@ export const paint = <T extends object>(els: T, look: Look): T => {
     const named = Object.fromEntries(['backgroundColor', 'borderColor'].flatMap(k => (props[k] === undefined ? [] : [[k, colorOf(props[k])]])))
     return make('Box')({ ...props, ...named })
   }
-  // 只有字的按钮，桌面版会照 Claude 的主题画；换成我们自己画的一块
+  // 只有字的按钮，桌面版会照 Claude 的主题画；换成我们自己画的一块。里面什么都没放时，传进来的是空数组
   const Button: Make = ({ dimColor, ...props }) =>
-    props['children'] !== undefined ? make('Button')(props) : make('Button')({
+    [props['children'] ?? []].flat().length > 0 ? make('Button')(props) : make('Button')({
       ...props,
       plain: true,
       children: Box({

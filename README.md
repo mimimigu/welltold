@@ -20,6 +20,7 @@ This is the source of the free edition:
 - daily and weekly summaries
 - a card showing how hard your agent worked, which you can save as an image
 - the topic list, with every note under its topic
+- a button that catches up on your last 7 days, if you were already using Claude Code
 
 The full edition also writes a page for each topic and finds patterns across your work. It's a paid product with a free trial, and its source isn't here. You can get it at [welltold.mimimigu.com](https://welltold.mimimigu.com).
 
@@ -40,8 +41,6 @@ claude plugin install welltold --marketplace mimimigu/welltold
 ```
 
 Start a new session and work as usual. A note appears the first time you settle something. The sidebar opens by itself. If it didn't, which can happen in a narrow terminal window, press **More** above the message box, or type `/welltold-log`.
-
-Claude may ask before it saves the first note. The question shows a tool called Report, from welltold, and a long block of text. That tool is what saves your notes, so if you say no, there won't be any. Pick "Yes, and don't ask again" to be asked only once per project folder.
 
 Don't install both editions at once. To move to the full edition, remove this one first:
 
@@ -69,6 +68,7 @@ Everything is in `plugins/welltold/hooks`:
 - `rules-en.ts` holds the English instructions Claude gets: what counts as settled, how to write a note, and how to sum up a day or a week. The Chinese ones are in `prompt.ts`, `rules.ts` and `style.ts`.
 - `writer.ts` checks what comes back, for example for numbers that aren't in your notes.
 - `text.ts` reads and writes the Markdown files.
+- `past.ts` reads your last 7 days of conversations on this Mac. It runs only after you press the button, and Claude writes nothing until you press Start.
 - `picture.ts` draws the saved usage card. It gets the numbers, the joke and the date, never your notes.
 - `edition.ts` and `more.tsx` are where the full edition plugs in. In this one, all they add is a link to it in Settings.
 

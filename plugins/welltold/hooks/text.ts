@@ -23,13 +23,22 @@ export const belongsTo = (card: Card, text: string) => {
 const NOT_SPOKEN =
   /^\s*(This session is being continued from a previous conversation|\[SYSTEM NOTIFICATION|\[Request interrupted|Another Claude session sent a message|<side-sessions-event|<ci-monitor-event)/
 
-/** 去掉系统塞进来的内容，只留本人打的字。 */
-export const spoken = (s: string) =>
-  NOT_SPOKEN.test(s)
-    ? ''
+/** Project 里发来的消息外面包着一层，里面可能还有别的 agent 说的话：只取人说的那几句。 */
+const unwrapped = (s: string) =>
+  /^\s*<wake\b/.test(s)
+    ? [...s.matchAll(/<message\b([^>]*)>([\s\S]*?)<\/message>/g)]
+        .filter(m => /\bfrom="human"/.test(m[1] ?? ''))
+        .map(m => (m[2] ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&'))
+        .join('\n')
     : s
-    .replace(/<(system-reminder|task-notification|agent-message|local-command-[a-z]+|command-[a-z]+)\b[\s\S]*?<\/\1[^>]*>/g, '')
+
+/** 去掉系统塞进来的内容，只留本人打的字；在输入框里直接跑的命令也不算。 */
+export const spoken = (s: string) => {
+  const text = unwrapped(s)
+    .replace(/<(system-reminder|task-notification|agent-message|local-command-[a-z]+|command-[a-z]+|bash-[a-z]+)\b[\s\S]*?<\/\1[^>]*>/g, '')
     .trim()
+  return NOT_SPOKEN.test(text) ? '' : text
+}
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '……' : s)
 
@@ -386,13 +395,14 @@ const TALK = /^(?:谈到哪了：|So far: )/
 const paragraph = (text: string) => wx(plain(text).replace(/^谈到哪了：/, '谈到哪了，'), plain(text).replace(/^(Changed|Topic|Mentions|So far): /, '$1 – '))
 
 /** 本地记录里的一段，结尾带编号，改正时靠它找回这一段。 */
-export const recordOf = (card: Pick<Card, 'id' | 'title' | 'time' | 'lines' | 'matter' | 'item' | 'names' | 'changed' | 'call' | 'folder' | 'isTalk'>, session: string, fixed = '', source = HARNESS) => {
+export const recordOf = (card: Pick<Card, 'id' | 'title' | 'time' | 'lines' | 'matter' | 'item' | 'names' | 'changed' | 'call' | 'folder' | 'isTalk' | 'late'>, session: string, fixed = '', source = HARNESS) => {
   return [
     `## ${card.time} ${plain(card.title)}`,
     ...(card.matter === undefined || card.matter === '' ? [] : [`${wx('事项：', 'Topic: ')}${card.matter}${card.item === undefined || card.item === '' ? '' : ` / ${card.item}`}`]),
     ...(card.names === undefined || card.names.length === 0 ? [] : [`${wx('涉及：', 'Mentions: ')}${card.names.map(n => (n.what === '' ? n.name : wx(`${n.name}（${n.what}）`, `${n.name} (${n.what})`))).join(wx('；', '; '))}`]),
     ...card.lines.map((l, i) => (card.isTalk === true && i === 0 ? `${wx('谈到哪了：', 'So far: ')}${plain(l.text)}` : l.link === null ? paragraph(l.text) : `${paragraph(l.text)}${wx('（', ' (')}[${plain(l.link.label).replace(/[[\]]/g, '')}](<${hrefOf(l.link)}>)${wx('）', ')')}`)),
     ...(card.changed ?? []).map(changedText),
+    ...(card.late === undefined ? [] : [lateNote(card.late)]),
     ...(fixed === '' ? [] : [fixed]),
     `<!-- welltold ${card.id} · ${source === '' ? HARNESS : source} ${wx('会话', 'session')} ${session}${card.call === undefined || card.call === '' ? '' : ` · ${wx('调用', 'call')} ${card.call}`}${card.folder === undefined || card.folder === '' ? '' : ` · ${wx('文件夹', 'folder')} ${encodeURI(card.folder)}`} -->`,
   ].join('\n\n')
@@ -448,6 +458,9 @@ export const TALK_LINE = /^(?:最近谈到（|Latest discussion \().*\n*/m
 const FIXED = /^(?:第 \d+ 句在 )?(?:(\d{4}-\d{2}-\d{2}) )?(\d{1,2}:\d{2}) (?:按你说的(?:改过，原来写的是|改了第 \d+ 句，原文)：|corrected at your request, paragraph \d+\. It used to say: )/
 /** 改正过的那条，末尾那一行。when 是什么时候改的，n 是第几段，old 是原来的话。 */
 export const fixedNote = (when: string, n: number, old: string) => wx(`${when} 按你说的改了第 ${n} 句，原文：${old}`, `${when} corrected at your request, paragraph ${n}. It used to say: ${old}`)
+/** 后来从对话记录里补的那条，末尾注明是哪天补的。 */
+const lateNote = (day: string) => wx(`后补：${day} 从对话记录里补的。`, `Added later: ${day}, from past conversations.`)
+const LATE = /^(?:后补：(\d{4}-\d{2}-\d{2}) 从对话记录里补的。|Added later: (\d{4}-\d{2}-\d{2}), from past conversations\.)$/
 /** 一天的速记文件，第一行的标题。 */
 export const dayHead = (day: string) => wx(`# ${day} 的速记`, `# Notes, ${day}`)
 /** “事项：”那一行里，大事项和子项中间隔着一个两边带空格的斜杠。 */
@@ -482,6 +495,9 @@ export const parseDay = (file: string, cwd: string, day: string): Entry[] => {
       return name === '' ? [] : [{ name: name.trim(), what: what.trim() }]
     })
     const note = paragraphs.length > 1 && FIXED.test(paragraphs.at(-1) ?? '') ? (paragraphs.pop() ?? '') : ''
+    const added = LATE.exec(paragraphs.at(-1) ?? '')
+    if (added !== null) paragraphs.pop()
+    const late = added?.[1] ?? added?.[2]
     const changed = paragraphs.filter(p => CHANGED.test(p)).flatMap(p => parseStep(p.replace(CHANGED, ''), day) ?? [])
     const isTalk = TALK.test(paragraphs[0] ?? '')
     const lines = paragraphs.filter(p => !CHANGED.test(p)).map((p, j) => {
@@ -490,7 +506,7 @@ export const parseDay = (file: string, cwd: string, day: string): Entry[] => {
       return linked === null ? { text: p, link: null } : { text: linked[1] ?? '', link: linkOf(linked[3] ?? '', linked[2] ?? '', cwd) }
     })
     const time = head[1] ?? ''
-    return { id: mark?.[1] ?? `${day.replaceAll('-', '')}${time.replace(':', '')}-x${i}`, day, time, title: (head[2] ?? '').trim(), matter: matter.trim(), item, names, lines, changed, note, source: mark?.[2] ?? '', session: mark?.[3] ?? '', call: mark?.[4] ?? '', folder: decoded(mark?.[5] ?? ''), ...(isTalk ? { isTalk } : {}) }
+    return { id: mark?.[1] ?? `${day.replaceAll('-', '')}${time.replace(':', '')}-x${i}`, day, time, title: (head[2] ?? '').trim(), matter: matter.trim(), item, names, lines, changed, note, source: mark?.[2] ?? '', session: mark?.[3] ?? '', call: mark?.[4] ?? '', folder: decoded(mark?.[5] ?? ''), ...(isTalk ? { isTalk } : {}), ...(late === undefined ? {} : { late }) }
   })
 }
 
